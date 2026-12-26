@@ -151,6 +151,45 @@ namespace ProxiFyre.Tests
             Assert.That(Luminance(theme.Text), Is.GreaterThan(Luminance(theme.WarningBackground)));
         }
 
+        [Test]
+        public void AccentColorReadsFromAccentPaletteOrFallsBackToDefault()
+        {
+            Assert.That(UiTheme.ReadAccentColor(null, null), Is.EqualTo(UiTheme.DefaultWindowsAccent));
+
+            var root = @"Software\ProxiFyre.Tests." + Guid.NewGuid().ToString("N");
+            try
+            {
+                using (var accentKey = Registry.CurrentUser.CreateSubKey(root + @"\Accent"))
+                using (var dwmKey = Registry.CurrentUser.CreateSubKey(root + @"\DWM"))
+                {
+                    // AccentPalette stores 8 RGBA entries; index 12..14 is the primary accent.
+                    var palette = new byte[32];
+                    palette[12] = 0xD1;
+                    palette[13] = 0x34;
+                    palette[14] = 0x38;
+                    accentKey.SetValue("AccentPalette", palette);
+
+                    Assert.That(UiTheme.ReadAccentColor(accentKey, dwmKey),
+                        Is.EqualTo(Color.FromArgb(0xD1, 0x34, 0x38)));
+                }
+            }
+            finally
+            {
+                Registry.CurrentUser.DeleteSubKeyTree(root, false);
+            }
+        }
+
+        [Test]
+        public void DarkPaletteSelectionBlendsAccentOverSurfaceAndKeepsTextReadable()
+        {
+            var customAccent = Color.FromArgb(0xD1, 0x34, 0x38);
+            var theme = new UiTheme(true, customAccent);
+
+            Assert.That(theme.Accent, Is.EqualTo(customAccent));
+            Assert.That(theme.Selection, Is.Not.EqualTo(customAccent));
+            Assert.That(Luminance(theme.SelectionText), Is.GreaterThan(Luminance(theme.Selection)));
+        }
+
         private static double Luminance(Color color)
         {
             // ITU-R BT.709 relative luminance, 0..1.

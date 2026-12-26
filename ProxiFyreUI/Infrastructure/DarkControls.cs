@@ -45,7 +45,7 @@ namespace ProxiFyreUI.Infrastructure
                 // leaving a bright line. The owner-drawn closed box shows no focus rectangle,
                 // so the ring takes the accent color while the combo box has the keyboard
                 // focus, like the dark text box border.
-                using (var borderBrush = new SolidBrush(Focused ? theme.Selection : theme.BorderColor))
+                using (var borderBrush = new SolidBrush(Focused ? theme.Accent : theme.BorderColor))
                 {
                     g.FillRectangle(borderBrush, 0, 0, Width, 2);            // top
                     g.FillRectangle(borderBrush, 0, Height - 2, Width, 2);   // bottom
@@ -61,7 +61,7 @@ namespace ProxiFyreUI.Infrastructure
                 // which with per-monitor DPI need not be the system-DPI value.
                 int buttonWidth = SystemInformation.GetVerticalScrollBarWidthForDpi(DeviceDpi);
                 var arrowRect = new Rectangle(Width - buttonWidth - 3, 2, buttonWidth + 1, Height - 4);
-                using (var brush = new SolidBrush(Enabled ? theme.ButtonBackground : Color.FromArgb(0x26, 0x26, 0x28)))
+                using (var brush = new SolidBrush(Enabled ? theme.ButtonBackground : Color.FromArgb(0x26, 0x26, 0x26)))
                     g.FillRectangle(brush, arrowRect);
 
                 // Draw a custom chevron arrow, sized for this control's monitor like the
@@ -343,7 +343,7 @@ namespace ProxiFyreUI.Infrastructure
             _paintsOwnText = !Enabled;
 
             var disabled = !Enabled || ReadOnly;
-            var bg = disabled ? Color.FromArgb(0x23, 0x24, 0x26) : theme.Surface;
+            var bg = disabled ? Color.FromArgb(0x24, 0x24, 0x24) : theme.Surface;
             BackColor = bg;
             InnerTextBox.BackColor = bg;
             InnerTextBox.ForeColor = disabled ? theme.SubtleText : theme.Text;
@@ -360,7 +360,7 @@ namespace ProxiFyreUI.Infrastructure
             if (!theme.IsDark)
                 return;
 
-            var borderColor = InnerTextBox.Focused ? theme.Selection : theme.BorderColor;
+            var borderColor = InnerTextBox.Focused ? theme.Accent : theme.BorderColor;
             using (var pen = new Pen(borderColor))
                 e.Graphics.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
 
@@ -426,12 +426,71 @@ namespace ProxiFyreUI.Infrastructure
     public class DarkListBox : ListBox
     {
         private const int WmNcPaint = 0x0085;
+        private const TextFormatFlags ItemFlags =
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix;
 
         [DllImport("user32.dll")]
         private static extern IntPtr GetWindowDC(IntPtr hwnd);
 
         [DllImport("user32.dll")]
         private static extern int ReleaseDC(IntPtr hwnd, IntPtr hdc);
+
+        public void ApplyTheme(UiTheme theme)
+        {
+            if (theme == null)
+                throw new ArgumentNullException(nameof(theme));
+
+            if (theme.IsDark)
+            {
+                DrawMode = DrawMode.OwnerDrawFixed;
+                UpdateItemHeight();
+            }
+            else
+            {
+                DrawMode = DrawMode.Normal;
+            }
+            Invalidate();
+        }
+
+        protected override void OnFontChanged(EventArgs e)
+        {
+            base.OnFontChanged(e);
+            if (DrawMode == DrawMode.OwnerDrawFixed)
+                UpdateItemHeight();
+        }
+
+        private void UpdateItemHeight()
+        {
+            ItemHeight = Math.Max(15, Font.Height + 2);
+        }
+
+        protected override void OnDrawItem(DrawItemEventArgs e)
+        {
+            var theme = UiTheme.Current;
+            if (!theme.IsDark)
+            {
+                base.OnDrawItem(e);
+                return;
+            }
+
+            bool selected = (e.State & DrawItemState.Selected) != 0 && e.Index >= 0;
+            var backColor = selected ? theme.Selection : theme.Surface;
+            using (var background = new SolidBrush(backColor))
+                e.Graphics.FillRectangle(background, e.Bounds);
+
+            if (e.Index >= 0 && e.Index < Items.Count)
+            {
+                var text = GetItemText(Items[e.Index]);
+                var textColor = !Enabled ? theme.SubtleText
+                    : selected ? theme.SelectionText
+                    : theme.Text;
+                var textBounds = new Rectangle(e.Bounds.X + 2, e.Bounds.Y, Math.Max(0, e.Bounds.Width - 4), e.Bounds.Height);
+                TextRenderer.DrawText(e.Graphics, text, Font, textBounds, textColor, ItemFlags);
+            }
+
+            if ((e.State & DrawItemState.Focus) != 0 && (e.State & DrawItemState.NoFocusRect) == 0 && e.Index >= 0)
+                ControlPaint.DrawFocusRectangle(e.Graphics, e.Bounds, selected ? theme.SelectionText : theme.Text, backColor);
+        }
 
         protected override void WndProc(ref Message m)
         {
@@ -754,8 +813,8 @@ namespace ProxiFyreUI.Infrastructure
             int textGap = TextGap;
             var boxRect = new Rectangle(1, (Height - boxSize) / 2, boxSize, boxSize);
 
-            var fillColor = Enabled ? theme.Surface : Color.FromArgb(0x23, 0x24, 0x26);
-            var borderColor = Enabled ? theme.BorderColor : Color.FromArgb(0x3A, 0x3B, 0x40);
+            var fillColor = Enabled ? theme.Surface : Color.FromArgb(0x24, 0x24, 0x24);
+            var borderColor = Enabled ? theme.BorderColor : Color.FromArgb(0x3A, 0x3A, 0x3A);
             var checkColor = Enabled ? theme.Text : theme.SubtleText;
             var textColor = Enabled ? ForeColor : theme.SubtleText;
 
@@ -978,7 +1037,7 @@ namespace ProxiFyreUI.Infrastructure
             bar.Intersect(inner);
             if (bar.Width > 0 && bar.Height > 0)
             {
-                using (var fill = new SolidBrush(theme.Selection))
+                using (var fill = new SolidBrush(theme.Accent))
                     g.FillRectangle(fill, bar);
             }
 

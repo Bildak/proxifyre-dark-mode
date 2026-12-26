@@ -1,4 +1,4 @@
-using NUnit.Framework;
+﻿using NUnit.Framework;
 using ProxiFyreUI.Forms;
 using ProxiFyreUI.Infrastructure;
 using System;
@@ -141,7 +141,7 @@ namespace ProxiFyre.Tests
                     progressBar.PaintOn(graphics);
                     Assert.That(bitmap.GetPixel(0, 8).ToArgb(), Is.EqualTo(UiTheme.Dark.BorderColor.ToArgb()));
                     Assert.That(bitmap.GetPixel(100, 8).ToArgb(), Is.EqualTo(UiTheme.Dark.Surface.ToArgb()));
-                    Assert.That(bitmap.GetPixel(10, 8).ToArgb(), Is.EqualTo(UiTheme.Dark.Selection.ToArgb()));
+                    Assert.That(bitmap.GetPixel(10, 8).ToArgb(), Is.EqualTo(UiTheme.Dark.Accent.ToArgb()));
 
                     UiTheme.Light.ApplyTo(form);
 
@@ -736,17 +736,41 @@ namespace ProxiFyre.Tests
         }
 
         [Test]
-        public void DarkThemeGivesAThemedListBoxAFrame()
+        public void DarkThemeGivesAThemedListBoxAFrameAndThemedSelection()
         {
-            using (var form = new Form())
-            using (var listBox = new DarkListBox())
+            var previous = UiTheme.Current;
+            try
             {
-                form.Controls.Add(listBox);
+                UiTheme.Current = UiTheme.Dark;
+                using (var form = new Form())
+                using (var listBox = new DarkListBox())
+                using (var bitmap = new Bitmap(160, 24))
+                using (var graphics = Graphics.FromImage(bitmap))
+                {
+                    listBox.Items.Add("wireproxy.exe");
+                    form.Controls.Add(listBox);
 
-                UiTheme.Dark.ApplyTo(form);
+                    UiTheme.Dark.ApplyTo(form);
 
-                // Without a frame the list is invisible on a page of the same color.
-                Assert.That(listBox.BorderStyle, Is.EqualTo(BorderStyle.FixedSingle));
+                    // Without a frame the list is invisible on a page of the same color.
+                    Assert.That(listBox.BorderStyle, Is.EqualTo(BorderStyle.FixedSingle));
+                    Assert.That(listBox.DrawMode, Is.EqualTo(DrawMode.OwnerDrawFixed));
+
+                    var args = new DrawItemEventArgs(graphics, listBox.Font, new Rectangle(0, 0, 160, 24),
+                        0, DrawItemState.Selected, UiTheme.Dark.Text, UiTheme.Dark.Surface);
+                    typeof(ListBox).GetMethod("OnDrawItem",
+                        System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                        .Invoke(listBox, new object[] { args });
+
+                    Assert.That(bitmap.GetPixel(1, 1).ToArgb(), Is.EqualTo(UiTheme.Dark.Selection.ToArgb()));
+
+                    UiTheme.Light.ApplyTo(form);
+                    Assert.That(listBox.DrawMode, Is.EqualTo(DrawMode.Normal));
+                }
+            }
+            finally
+            {
+                UiTheme.Current = previous;
             }
         }
 

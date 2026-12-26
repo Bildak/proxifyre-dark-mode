@@ -167,7 +167,7 @@ namespace ProxiFyreUI.Infrastructure
                 // A short accent line along the bottom edge marks the active tab.
                 if (isSelected)
                 {
-                    using (var accent = new Pen(theme.Selection, 2))
+                    using (var accent = new Pen(theme.Accent, 2))
                         e.Graphics.DrawLine(accent, tabRect.Left, tabRect.Bottom - 2, tabRect.Right - 1, tabRect.Bottom - 2);
                 }
 

@@ -66,6 +66,8 @@ namespace ProxiFyreUI.Infrastructure
         /// <summary>Border color for buttons, group boxes, tabs, and the window frame in dark mode.</summary>
         public Color BorderColor { get; }
 
+        public Color Accent { get; }
+
         public Color Selection { get; }
 
         public Color SelectionText { get; }
@@ -99,24 +101,33 @@ namespace ProxiFyreUI.Infrastructure
         private static readonly PropertyInfo DoubleBufferedProperty = typeof(Control).GetProperty(
             "DoubleBuffered", BindingFlags.Instance | BindingFlags.NonPublic);
 
+        internal static readonly Color DefaultWindowsAccent = Color.FromArgb(0x00, 0x78, 0xD4);
+
         private UiTheme(bool isDark)
+            : this(isDark, isDark ? GetSystemAccentColor() : SystemColors.Highlight)
+        {
+        }
+
+        internal UiTheme(bool isDark, Color accent)
         {
             IsDark = isDark;
             if (isDark)
             {
-                Background = Color.FromArgb(0x20, 0x21, 0x24);    // #202124 main window background
-                Surface = Color.FromArgb(0x29, 0x2A, 0x2D);       // #292A2D table and content area
-                Text = Color.FromArgb(0xE6, 0xE6, 0xE6);          // #E6E6E6 main text
-                SubtleText = Color.FromArgb(0xA0, 0xA1, 0xA5);    // #A0A1A5 secondary/disabled text
-                ButtonBackground = Color.FromArgb(0x35, 0x36, 0x3A); // #35363A buttons and tab surfaces
-                GridLine = Color.FromArgb(0x50, 0x51, 0x58);      // #505158 gridlines
-                BorderColor = Color.FromArgb(0x50, 0x51, 0x58);   // #505158 borders
-                Selection = Color.FromArgb(0x16, 0x77, 0xC8);     // #1677C8 selected table row
-                SelectionText = Color.White;                       // #FFFFFF selected-row text
+                // Neutral Windows 11 dark grays without blue tint.
+                Background = Color.FromArgb(0x20, 0x20, 0x20);       // #202020 main window background
+                Surface = Color.FromArgb(0x2B, 0x2B, 0x2B);          // #2B2B2B table and content area
+                Text = Color.FromArgb(0xF3, 0xF3, 0xF3);             // #F3F3F3 primary text
+                SubtleText = Color.FromArgb(0x9E, 0x9E, 0x9E);       // #9E9E9E secondary/disabled text
+                ButtonBackground = Color.FromArgb(0x38, 0x38, 0x38); // #383838 buttons and tab surfaces
+                GridLine = Color.FromArgb(0x45, 0x45, 0x45);         // #454545 gridlines
+                BorderColor = Color.FromArgb(0x45, 0x45, 0x45);      // #454545 borders
+                Accent = accent;
+                Selection = BlendOverDarkSurface(accent, Surface, 0.52);
+                SelectionText = Color.White;                         // #FFFFFF selected-row text
                 Success = Color.FromArgb(120, 200, 120);
                 Error = Color.FromArgb(230, 120, 120);
                 Warning = Color.FromArgb(220, 180, 90);
-                WarningBackground = Color.FromArgb(70, 62, 38);
+                WarningBackground = Color.FromArgb(68, 60, 38);
             }
             else
             {
@@ -127,6 +138,7 @@ namespace ProxiFyreUI.Infrastructure
                 ButtonBackground = SystemColors.Control;
                 GridLine = SystemColors.ControlDark;
                 BorderColor = SystemColors.ControlDark;
+                Accent = accent;
                 Selection = SystemColors.Highlight;
                 SelectionText = SystemColors.HighlightText;
                 Success = Color.DarkGreen;
@@ -134,6 +146,17 @@ namespace ProxiFyreUI.Infrastructure
                 Warning = Color.DarkGoldenrod;
                 WarningBackground = Color.FromArgb(255, 249, 222);
             }
+        }
+
+        internal static Color BlendOverDarkSurface(Color accent, Color surface, double alpha)
+        {
+            int r = (int)Math.Round(surface.R * (1.0 - alpha) + accent.R * alpha);
+            int g = (int)Math.Round(surface.G * (1.0 - alpha) + accent.G * alpha);
+            int b = (int)Math.Round(surface.B * (1.0 - alpha) + accent.B * alpha);
+            return Color.FromArgb(
+                Math.Max(0, Math.Min(255, r)),
+                Math.Max(0, Math.Min(255, g)),
+                Math.Max(0, Math.Min(255, b)));
         }
 
         /// <summary>
@@ -222,6 +245,87 @@ namespace ProxiFyreUI.Infrastructure
 
         private const string PersonalizeKeyPath =
             @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
+        private const string AccentKeyPath =
+            @"Software\Microsoft\Windows\CurrentVersion\Explorer\Accent";
+        private const string DwmKeyPath =
+            @"Software\Microsoft\Windows\DWM";
+
+        /// <summary>
+        /// Reads the Windows accent color of the user whose desktop the GUI is shown on.
+        /// Prefers AccentPalette[3] (index 12..14) when available, then AccentColorMenu /
+        /// DWM AccentColor (ABGR), falling back to <see cref="DefaultWindowsAccent"/>.
+        /// </summary>
+        public static Color GetSystemAccentColor()
+        {
+            try
+            {
+                var sid = GetOtherDesktopUserSid();
+                if (sid != null)
+                {
+                    using (var hive = Registry.Users.OpenSubKey(sid))
+                    {
+                        if (hive != null)
+                            return ReadAccentColorFromHive(hive);
+                    }
+                }
+            }
+            catch
+            {
+                // Fall back to the process account below.
+            }
+
+            try
+            {
+                return ReadAccentColorFromHive(Registry.CurrentUser);
+            }
+            catch
+            {
+                return DefaultWindowsAccent;
+            }
+        }
+
+        internal static Color ReadAccentColorFromHive(RegistryKey userHive)
+        {
+            if (userHive == null)
+                return DefaultWindowsAccent;
+
+            using (var accentKey = userHive.OpenSubKey(AccentKeyPath))
+            using (var dwmKey = userHive.OpenSubKey(DwmKeyPath))
+            {
+                return ReadAccentColor(accentKey, dwmKey);
+            }
+        }
+
+        internal static Color ReadAccentColor(RegistryKey accentKey, RegistryKey dwmKey)
+        {
+            if (accentKey?.GetValue("AccentPalette") is byte[] palette && palette.Length >= 16)
+            {
+                var color = Color.FromArgb(palette[12], palette[13], palette[14]);
+                if (color.R != 0 || color.G != 0 || color.B != 0)
+                    return color;
+            }
+
+            var menuValue = accentKey?.GetValue("AccentColorMenu");
+            if (menuValue is int menuAbgr)
+                return ColorFromAbgr(menuAbgr);
+
+            var dwmValue = dwmKey?.GetValue("AccentColor");
+            if (dwmValue is int dwmAbgr)
+                return ColorFromAbgr(dwmAbgr);
+
+            return DefaultWindowsAccent;
+        }
+
+        private static Color ColorFromAbgr(int abgr)
+        {
+            uint u = unchecked((uint)abgr);
+            int r = (int)(u & 0xFF);
+            int g = (int)((u >> 8) & 0xFF);
+            int b = (int)((u >> 16) & 0xFF);
+            return (r == 0 && g == 0 && b == 0)
+                ? DefaultWindowsAccent
+                : Color.FromArgb(r, g, b);
+        }
 
         private const int WtsCurrentSession = -1;
         internal const int WtsUserName = 5;
@@ -654,7 +758,7 @@ namespace ProxiFyreUI.Infrastructure
                 return;
 
             var rect = button.ClientRectangle;
-            using (var background = new SolidBrush(Color.FromArgb(0x2A, 0x2B, 0x2F)))
+            using (var background = new SolidBrush(Color.FromArgb(0x2D, 0x2D, 0x2D)))
                 e.Graphics.FillRectangle(background, rect);
             using (var border = new Pen(BorderColor))
                 e.Graphics.DrawRectangle(border, 0, 0, rect.Width - 1, rect.Height - 1);
@@ -698,7 +802,7 @@ namespace ProxiFyreUI.Infrastructure
             {
                 // A combo box with no selection still gets its closed box drawn (index -1).
                 // Fill it, or the light stock face stays visible.
-                using (var background = new SolidBrush(comboBox.Enabled ? Surface : Color.FromArgb(0x23, 0x24, 0x26)))
+                using (var background = new SolidBrush(comboBox.Enabled ? Surface : Color.FromArgb(0x24, 0x24, 0x24)))
                     e.Graphics.FillRectangle(background, e.Bounds);
                 return;
             }
@@ -711,7 +815,7 @@ namespace ProxiFyreUI.Infrastructure
                 // Closed display box: draw the item on the surface with no highlight, dimmed
                 // like a disabled text box when the combo box is disabled.
                 var enabled = comboBox.Enabled;
-                using (var background = new SolidBrush(enabled ? Surface : Color.FromArgb(0x23, 0x24, 0x26)))
+                using (var background = new SolidBrush(enabled ? Surface : Color.FromArgb(0x24, 0x24, 0x24)))
                     e.Graphics.FillRectangle(background, e.Bounds);
                 TextRenderer.DrawText(e.Graphics, text, comboBox.Font, e.Bounds, enabled ? Text : SubtleText,
                     ComboBoxItemFlags);
@@ -886,6 +990,7 @@ namespace ProxiFyreUI.Infrastructure
                         // color; without any frame the list is invisible on its page, which
                         // has the same surface color.
                         listBox.BorderStyle = listBox is DarkListBox ? BorderStyle.FixedSingle : BorderStyle.None;
+                        (listBox as DarkListBox)?.ApplyTheme(this);
                         break;
                     case GroupBox groupBox:
                         // DarkGroupBox (a GroupBox subclass) owner-draws its own border and
@@ -898,8 +1003,8 @@ namespace ProxiFyreUI.Infrastructure
                         button.FlatStyle = FlatStyle.Flat;
                         button.FlatAppearance.BorderColor = BorderColor;
                         button.FlatAppearance.BorderSize = 1;
-                        button.FlatAppearance.MouseOverBackColor = Color.FromArgb(0x42, 0x43, 0x48); // #424348
-                        button.FlatAppearance.MouseDownBackColor = Color.FromArgb(0x2A, 0x2B, 0x2F); // #2A2B2F
+                        button.FlatAppearance.MouseOverBackColor = Color.FromArgb(0x45, 0x45, 0x45); // #454545
+                        button.FlatAppearance.MouseDownBackColor = Color.FromArgb(0x2D, 0x2D, 0x2D); // #2D2D2D
                         button.BackColor = ButtonBackground;
                         button.ForeColor = Text;
                         button.Paint -= ButtonPaintHandler;
@@ -1008,6 +1113,7 @@ namespace ProxiFyreUI.Infrastructure
                         listBox.BackColor = Color.Empty;
                         listBox.ForeColor = Color.Empty;
                         listBox.BorderStyle = BorderStyle.Fixed3D;
+                        (listBox as DarkListBox)?.ApplyTheme(this);
                         break;
                     case GroupBox groupBox:
                         groupBox.BackColor = Color.Empty;
