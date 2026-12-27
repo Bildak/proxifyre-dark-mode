@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
@@ -147,28 +148,34 @@ namespace ProxiFyreUI.Infrastructure
             using (var background = new SolidBrush(theme.Background))
                 e.Graphics.FillRectangle(background, ClientRectangle);
 
-            // 2. Draw a subtle dark border around the tab page area.
+            // 2. Draw a rounded border around the tab page area.
             var pageRect = DisplayRectangle;
             pageRect.Inflate(1, 1);
-            ControlPaint.DrawBorder(e.Graphics, pageRect, theme.BorderColor, ButtonBorderStyle.Solid);
+            float scale = Win11Graphics.GetScale(DeviceDpi);
+            Win11Graphics.FillAndDrawRoundedRect(e.Graphics, pageRect, 6f * scale, Color.Empty, theme.BorderColor);
 
-            // 3. Draw each tab header.
+            // 3. Draw each tab header as a subtle Windows 11 pill/tab.
             for (int i = 0; i < TabCount; i++)
             {
                 var tabRect = GetTabRect(i);
+                var pillRect = new Rectangle(tabRect.X + 2, tabRect.Y + 2, Math.Max(1, tabRect.Width - 4), Math.Max(1, tabRect.Height - 4));
                 var isSelected = i == SelectedIndex;
 
                 var tabColor = isSelected ? theme.ButtonBackground : theme.Background;
-                using (var tabBrush = new SolidBrush(tabColor))
-                    e.Graphics.FillRectangle(tabBrush, tabRect);
+                var borderColor = isSelected ? theme.BorderColor : Color.Empty;
+                Win11Graphics.FillAndDrawRoundedRect(e.Graphics, pillRect, 4f * scale, tabColor, borderColor);
 
-                ControlPaint.DrawBorder(e.Graphics, tabRect, theme.BorderColor, ButtonBorderStyle.Solid);
-
-                // A short accent line along the bottom edge marks the active tab.
+                // Centered rounded accent pill along the bottom edge marks the active tab (Windows 11 style).
                 if (isSelected)
                 {
-                    using (var accent = new Pen(theme.Selection, 2))
-                        e.Graphics.DrawLine(accent, tabRect.Left, tabRect.Bottom - 2, tabRect.Right - 1, tabRect.Bottom - 2);
+                    int barWidth = Math.Max(16, (int)Math.Round(pillRect.Width * 0.45f));
+                    int barHeight = Math.Max(2, (int)Math.Round(2.5f * scale));
+                    var barRect = new Rectangle(
+                        pillRect.X + (pillRect.Width - barWidth) / 2,
+                        pillRect.Bottom - barHeight - 1,
+                        barWidth,
+                        barHeight);
+                    Win11Graphics.FillAndDrawRoundedRect(e.Graphics, barRect, barHeight / 2f, theme.Accent, Color.Empty);
                 }
 
                 TextRenderer.DrawText(

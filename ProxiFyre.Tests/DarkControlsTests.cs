@@ -141,7 +141,7 @@ namespace ProxiFyre.Tests
                     progressBar.PaintOn(graphics);
                     Assert.That(bitmap.GetPixel(0, 8).ToArgb(), Is.EqualTo(UiTheme.Dark.BorderColor.ToArgb()));
                     Assert.That(bitmap.GetPixel(100, 8).ToArgb(), Is.EqualTo(UiTheme.Dark.Surface.ToArgb()));
-                    Assert.That(bitmap.GetPixel(10, 8).ToArgb(), Is.EqualTo(UiTheme.Dark.Selection.ToArgb()));
+                    Assert.That(bitmap.GetPixel(10, 8).ToArgb(), Is.EqualTo(UiTheme.Dark.Accent.ToArgb()));
 
                     UiTheme.Light.ApplyTo(form);
 

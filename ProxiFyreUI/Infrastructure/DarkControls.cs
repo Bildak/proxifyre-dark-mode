@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
@@ -45,7 +46,7 @@ namespace ProxiFyreUI.Infrastructure
                 // leaving a bright line. The owner-drawn closed box shows no focus rectangle,
                 // so the ring takes the accent color while the combo box has the keyboard
                 // focus, like the dark text box border.
-                using (var borderBrush = new SolidBrush(Focused ? theme.Selection : theme.BorderColor))
+                using (var borderBrush = new SolidBrush(Focused ? theme.Accent : theme.BorderColor))
                 {
                     g.FillRectangle(borderBrush, 0, 0, Width, 2);            // top
                     g.FillRectangle(borderBrush, 0, Height - 2, Width, 2);   // bottom
@@ -61,7 +62,7 @@ namespace ProxiFyreUI.Infrastructure
                 // which with per-monitor DPI need not be the system-DPI value.
                 int buttonWidth = SystemInformation.GetVerticalScrollBarWidthForDpi(DeviceDpi);
                 var arrowRect = new Rectangle(Width - buttonWidth - 3, 2, buttonWidth + 1, Height - 4);
-                using (var brush = new SolidBrush(Enabled ? theme.ButtonBackground : Color.FromArgb(0x26, 0x26, 0x28)))
+                using (var brush = new SolidBrush(Enabled ? theme.ButtonBackground : Color.FromArgb(0x26, 0x26, 0x26)))
                     g.FillRectangle(brush, arrowRect);
 
                 // Draw a custom chevron arrow, sized for this control's monitor like the
@@ -90,15 +91,86 @@ namespace ProxiFyreUI.Infrastructure
     /// and scrollbars work as stock. In light mode the panel has no padding and the child
     /// keeps its stock border.
     /// </summary>
+    internal static class Win11Graphics
+    {
+        public static float GetScale(int dpi) => dpi > 0 ? dpi / 96f : 1f;
+
+        public static GraphicsPath CreateRoundedRect(RectangleF bounds, float radius)
+        {
+            var path = new GraphicsPath();
+            if (radius <= 0.1f || bounds.Width <= 0 || bounds.Height <= 0)
+            {
+                path.AddRectangle(bounds);
+                return path;
+            }
+
+            float d = Math.Min(radius * 2f, Math.Min(bounds.Width, bounds.Height));
+            path.AddArc(bounds.X, bounds.Y, d, d, 180, 90);
+            path.AddArc(bounds.Right - d, bounds.Y, d, d, 270, 90);
+            path.AddArc(bounds.Right - d, bounds.Bottom - d, d, d, 0, 90);
+            path.AddArc(bounds.X, bounds.Bottom - d, d, d, 90, 90);
+            path.CloseFigure();
+            return path;
+        }
+
+        public static void FillAndDrawRoundedRect(Graphics g, Rectangle bounds, float radius, Color fillColor, Color borderColor)
+        {
+            if (bounds.Width <= 1 || bounds.Height <= 1)
+                return;
+
+            var oldSmoothing = g.SmoothingMode;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            try
+            {
+                var rectF = new RectangleF(bounds.X + 0.5f, bounds.Y + 0.5f, bounds.Width - 1f, bounds.Height - 1f);
+                using (var path = CreateRoundedRect(rectF, radius))
+                {
+                    if (fillColor != Color.Empty)
+                    {
+                        using (var brush = new SolidBrush(fillColor))
+                            g.FillPath(brush, path);
+                    }
+                    if (borderColor != Color.Empty)
+                    {
+                        using (var pen = new Pen(borderColor, 1f))
+                            g.DrawPath(pen, path);
+                    }
+                }
+            }
+            finally
+            {
+                g.SmoothingMode = oldSmoothing;
+            }
+        }
+    }
+
     public class DarkBorderPanel : Panel
     {
+        public DarkBorderPanel()
+        {
+            SetStyle(ControlStyles.ResizeRedraw | ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint, true);
+        }
+
         public void ApplyTheme(UiTheme theme)
         {
             if (theme == null)
                 throw new ArgumentNullException(nameof(theme));
 
-            Padding = theme.IsDark ? new Padding(1) : Padding.Empty;
-            BackColor = theme.IsDark ? theme.BorderColor : Color.Empty;
+            int pad = theme.IsDark ? Math.Max(2, (int)Math.Round(2 * Win11Graphics.GetScale(DeviceDpi))) : 0;
+            Padding = theme.IsDark ? new Padding(pad) : Padding.Empty;
+            BackColor = Color.Empty;
+            Invalidate();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            var theme = UiTheme.Current;
+            if (!theme.IsDark)
+                return;
+
+            float radius = 6f * Win11Graphics.GetScale(DeviceDpi);
+            Win11Graphics.FillAndDrawRoundedRect(e.Graphics, ClientRectangle, radius, theme.Surface, theme.BorderColor);
         }
     }
 
@@ -346,7 +418,7 @@ namespace ProxiFyreUI.Infrastructure
             _paintsOwnText = !Enabled;
 
             var disabled = !Enabled || ReadOnly;
-            var bg = disabled ? Color.FromArgb(0x23, 0x24, 0x26) : theme.Surface;
+            var bg = disabled ? Color.FromArgb(0x24, 0x24, 0x24) : theme.Surface;
             BackColor = bg;
             InnerTextBox.BackColor = bg;
             InnerTextBox.ForeColor = disabled ? theme.SubtleText : theme.Text;
@@ -363,12 +435,43 @@ namespace ProxiFyreUI.Infrastructure
             if (!theme.IsDark)
                 return;
 
-            var borderColor = InnerTextBox.Focused ? theme.Selection : theme.BorderColor;
-            using (var pen = new Pen(borderColor))
-                e.Graphics.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
+            float scale = Win11Graphics.GetScale(DeviceDpi);
+            float radius = 2.5f * scale;
+            var g = e.Graphics;
+
+            var parentBg = Parent != null ? Parent.BackColor : theme.Background;
+            if (parentBg == Color.Empty || parentBg == Color.Transparent)
+                parentBg = theme.Background;
+            using (var bgBrush = new SolidBrush(parentBg))
+                g.FillRectangle(bgBrush, ClientRectangle);
+
+            var borderColor = InnerTextBox.Focused ? Color.FromArgb(0x52, 0x52, 0x52) : theme.BorderColor;
+            if (!Enabled)
+            {
+                using (var pen = new Pen(borderColor))
+                    g.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
+            }
+            else
+            {
+                Win11Graphics.FillAndDrawRoundedRect(g, ClientRectangle, 4f * scale, BackColor, borderColor);
+            }
+
+            // Windows 11 bottom underline indicator (1px subtle when idle, 2px accent when focused)
+            if (Enabled && !ReadOnly)
+            {
+                int lineHeight = InnerTextBox.Focused ? Math.Max(2, (int)Math.Round(2f * scale)) : 1;
+                var lineColor = InnerTextBox.Focused ? theme.Accent : Color.FromArgb(0x75, 0x75, 0x75);
+                int inset = Math.Max(2, (int)Math.Round(2f * scale));
+                int lineWidth = Width - inset * 2;
+                if (lineWidth > 0)
+                {
+                    using (var lineBrush = new SolidBrush(lineColor))
+                        g.FillRectangle(lineBrush, inset, Height - lineHeight, lineWidth, lineHeight);
+                }
+            }
 
             if (!Enabled)
-                DrawDisabledText(e.Graphics, theme);
+                DrawDisabledText(g, theme);
         }
 
         /// <summary>
@@ -429,12 +532,71 @@ namespace ProxiFyreUI.Infrastructure
     public class DarkListBox : ListBox
     {
         private const int WmNcPaint = 0x0085;
+        private const TextFormatFlags ItemFlags =
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix;
 
         [DllImport("user32.dll")]
         private static extern IntPtr GetWindowDC(IntPtr hwnd);
 
         [DllImport("user32.dll")]
         private static extern int ReleaseDC(IntPtr hwnd, IntPtr hdc);
+
+        public void ApplyTheme(UiTheme theme)
+        {
+            if (theme == null)
+                throw new ArgumentNullException(nameof(theme));
+
+            if (theme.IsDark)
+            {
+                DrawMode = DrawMode.OwnerDrawFixed;
+                UpdateItemHeight();
+            }
+            else
+            {
+                DrawMode = DrawMode.Normal;
+            }
+            Invalidate();
+        }
+
+        protected override void OnFontChanged(EventArgs e)
+        {
+            base.OnFontChanged(e);
+            if (DrawMode == DrawMode.OwnerDrawFixed)
+                UpdateItemHeight();
+        }
+
+        private void UpdateItemHeight()
+        {
+            ItemHeight = Math.Max(15, Font.Height + 2);
+        }
+
+        protected override void OnDrawItem(DrawItemEventArgs e)
+        {
+            var theme = UiTheme.Current;
+            if (!theme.IsDark)
+            {
+                base.OnDrawItem(e);
+                return;
+            }
+
+            bool selected = (e.State & DrawItemState.Selected) != 0 && e.Index >= 0;
+            var backColor = selected ? theme.Selection : theme.Surface;
+            using (var background = new SolidBrush(backColor))
+                e.Graphics.FillRectangle(background, e.Bounds);
+
+            if (e.Index >= 0 && e.Index < Items.Count)
+            {
+                var text = GetItemText(Items[e.Index]);
+                var textColor = !Enabled ? theme.SubtleText
+                    : selected ? theme.SelectionText
+                    : theme.Text;
+                var textBounds = new Rectangle(e.Bounds.X + 2, e.Bounds.Y, Math.Max(0, e.Bounds.Width - 4), e.Bounds.Height);
+                TextRenderer.DrawText(e.Graphics, text, Font, textBounds, textColor, ItemFlags);
+            }
+
+            if ((e.State & DrawItemState.Focus) != 0 && (e.State & DrawItemState.NoFocusRect) == 0 && e.Index >= 0)
+                ControlPaint.DrawFocusRectangle(e.Graphics, e.Bounds, selected ? theme.SelectionText : theme.Text, backColor);
+        }
 
         protected override void WndProc(ref Message m)
         {
@@ -675,27 +837,36 @@ namespace ProxiFyreUI.Infrastructure
                 cellBounds.Top + (cellBounds.Height - boxSize) / 2,
                 boxSize, boxSize);
 
-            using (var fill = new SolidBrush(theme.Surface))
-                g.FillRectangle(fill, boxRect);
-            using (var pen = new Pen(theme.BorderColor))
-                g.DrawRectangle(pen, boxRect);
-
-            // The formatted value is what the stock cell shows (it reflects an edit in
-            // progress); fall back to the raw value.
             var isChecked = formattedValue is bool formatted ? formatted
                 : formattedValue is CheckState state ? state == CheckState.Checked
                 : value is bool raw && raw;
+
+            var fillColor = isChecked ? theme.Accent : theme.Surface;
+            var borderColor = isChecked ? theme.Accent : theme.BorderColor;
+            Win11Graphics.FillAndDrawRoundedRect(g, boxRect, 3f * scale, fillColor, borderColor);
+
             if (isChecked)
             {
-                var checkColor = selected ? cellStyle.SelectionForeColor : cellStyle.ForeColor;
-                using (var pen = new Pen(checkColor, Math.Max(1.5f, 2f * scale)))
+                var oldSmoothing = g.SmoothingMode;
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                try
                 {
-                    g.DrawLines(pen, new[]
+                    using (var pen = new Pen(Color.White, Math.Max(1.5f, 1.8f * scale)))
                     {
-                        new PointF(boxRect.Left + 2.5f * scale, boxRect.Top + 6.5f * scale),
-                        new PointF(boxRect.Left + 5f * scale, boxRect.Top + 10f * scale),
-                        new PointF(boxRect.Left + 10.5f * scale, boxRect.Top + 3.5f * scale)
-                    });
+                        pen.StartCap = LineCap.Round;
+                        pen.EndCap = LineCap.Round;
+                        pen.LineJoin = LineJoin.Round;
+                        g.DrawLines(pen, new[]
+                        {
+                            new PointF(boxRect.Left + 2.8f * scale, boxRect.Top + 6.5f * scale),
+                            new PointF(boxRect.Left + 5.3f * scale, boxRect.Top + 9.5f * scale),
+                            new PointF(boxRect.Left + 10.2f * scale, boxRect.Top + 3.8f * scale)
+                        });
+                    }
+                }
+                finally
+                {
+                    g.SmoothingMode = oldSmoothing;
                 }
             }
         }
@@ -757,34 +928,48 @@ namespace ProxiFyreUI.Infrastructure
             int textGap = TextGap;
             var boxRect = new Rectangle(1, (Height - boxSize) / 2, boxSize, boxSize);
 
-            var fillColor = Enabled ? theme.Surface : Color.FromArgb(0x23, 0x24, 0x26);
-            var borderColor = Enabled ? theme.BorderColor : Color.FromArgb(0x3A, 0x3B, 0x40);
-            var checkColor = Enabled ? theme.Text : theme.SubtleText;
+            bool isChecked = CheckState != CheckState.Unchecked;
+            var fillColor = !Enabled
+                ? (isChecked ? Color.FromArgb(0x45, 0x45, 0x45) : Color.FromArgb(0x24, 0x24, 0x24))
+                : (isChecked ? theme.Accent : theme.Surface);
+            var borderColor = !Enabled
+                ? Color.FromArgb(0x3A, 0x3A, 0x3A)
+                : (isChecked ? theme.Accent : theme.BorderColor);
+            var checkColor = Enabled ? Color.White : theme.SubtleText;
             var textColor = Enabled ? ForeColor : theme.SubtleText;
 
-            using (var fill = new SolidBrush(fillColor))
-                g.FillRectangle(fill, boxRect);
-            using (var pen = new Pen(borderColor))
-                g.DrawRectangle(pen, boxRect);
+            Win11Graphics.FillAndDrawRoundedRect(g, boxRect, 3f * scale, fillColor, borderColor);
 
             if (CheckState == CheckState.Checked)
             {
-                using (var pen = new Pen(checkColor, Math.Max(1.5f, 2f * scale)))
+                var oldSmoothing = g.SmoothingMode;
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                try
                 {
-                    g.DrawLines(pen, new[]
+                    using (var pen = new Pen(checkColor, Math.Max(1.5f, 1.8f * scale)))
                     {
-                        new PointF(boxRect.Left + 2.5f * scale, boxRect.Top + 6.5f * scale),
-                        new PointF(boxRect.Left + 5f * scale, boxRect.Top + 10f * scale),
-                        new PointF(boxRect.Left + 10.5f * scale, boxRect.Top + 3.5f * scale)
-                    });
+                        pen.StartCap = LineCap.Round;
+                        pen.EndCap = LineCap.Round;
+                        pen.LineJoin = LineJoin.Round;
+                        g.DrawLines(pen, new[]
+                        {
+                            new PointF(boxRect.Left + 2.8f * scale, boxRect.Top + 6.5f * scale),
+                            new PointF(boxRect.Left + 5.3f * scale, boxRect.Top + 9.5f * scale),
+                            new PointF(boxRect.Left + 10.2f * scale, boxRect.Top + 3.8f * scale)
+                        });
+                    }
+                }
+                finally
+                {
+                    g.SmoothingMode = oldSmoothing;
                 }
             }
             else if (CheckState == CheckState.Indeterminate)
             {
-                var inset = Math.Max(2, (int)Math.Round(3 * scale));
+                var inset = Math.Max(3, (int)Math.Round(3.5f * scale));
                 using (var fill = new SolidBrush(checkColor))
-                    g.FillRectangle(fill, boxRect.Left + inset, boxRect.Top + inset,
-                        boxRect.Width - 2 * inset + 1, boxRect.Height - 2 * inset + 1);
+                    g.FillRectangle(fill, boxRect.Left + inset, boxRect.Top + (boxRect.Height - 2) / 2,
+                        boxRect.Width - 2 * inset + 1, 2);
             }
 
             const TextFormatFlags textFlags = CaptionFlags;
@@ -836,27 +1021,21 @@ namespace ProxiFyreUI.Infrastructure
             using (var background = new SolidBrush(BackColor))
                 e.Graphics.FillRectangle(background, ClientRectangle);
 
-            // Draw the border with a gap in the top line for the caption.
-            using (var border = new Pen(theme.BorderColor))
+            // Draw a rounded border with a gap in the top line for the caption.
+            var top = Font.Height / 2;
+            var boxRect = new Rectangle(1, top, Math.Max(1, Width - 3), Math.Max(1, Height - top - 2));
+            float radius = 6f * Win11Graphics.GetScale(DeviceDpi);
+            Win11Graphics.FillAndDrawRoundedRect(e.Graphics, boxRect, radius, Color.Empty, theme.BorderColor);
+
+            var gapStart = 8;
+            var gapEnd = string.IsNullOrEmpty(Text)
+                ? gapStart
+                : Math.Min(Width - 4, gapStart + TextRenderer.MeasureText(
+                    e.Graphics, Text, Font, new Size(int.MaxValue, int.MaxValue), CaptionFlags).Width);
+            if (gapEnd > gapStart)
             {
-                var top = Font.Height / 2;
-                var left = 1;
-                var right = Width - 2;
-                var bottom = Height - 2;
-
-                // Measured with the renderer and flags the caption is drawn with below (GDI+
-                // lays text out wider than GDI does), so the gap ends where the caption ends.
-                var gapStart = 7;
-                var gapEnd = string.IsNullOrEmpty(Text)
-                    ? gapStart
-                    : Math.Min(right, gapStart + TextRenderer.MeasureText(
-                        e.Graphics, Text, Font, new Size(int.MaxValue, int.MaxValue), CaptionFlags).Width);
-
-                e.Graphics.DrawLine(border, left, top, gapStart, top);
-                e.Graphics.DrawLine(border, gapEnd, top, right, top);
-                e.Graphics.DrawLine(border, left, top, left, bottom);
-                e.Graphics.DrawLine(border, right, top, right, bottom);
-                e.Graphics.DrawLine(border, left, bottom, right, bottom);
+                using (var clearBrush = new SolidBrush(BackColor))
+                    e.Graphics.FillRectangle(clearBrush, gapStart, top - 1, gapEnd - gapStart, 4);
             }
 
             // Draw the caption.
@@ -981,7 +1160,7 @@ namespace ProxiFyreUI.Infrastructure
             bar.Intersect(inner);
             if (bar.Width > 0 && bar.Height > 0)
             {
-                using (var fill = new SolidBrush(theme.Selection))
+                using (var fill = new SolidBrush(theme.Accent))
                     g.FillRectangle(fill, bar);
             }
 

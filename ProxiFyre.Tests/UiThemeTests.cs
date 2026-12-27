@@ -173,5 +173,13 @@ namespace ProxiFyre.Tests
                 }
             }
         }
+
+        [Test]
+        public void SystemAccentFallsBackToDefaultAndBlendsReadably()
+        {
+            Assert.That(UiTheme.ReadSystemAccentColor(null), Is.EqualTo(UiTheme.DefaultAccent));
+            var blended = UiTheme.BlendOverDarkSurface(Color.FromArgb(255, 100, 100), UiTheme.Dark.Surface, 0.52);
+            Assert.That(Luminance(Color.White), Is.GreaterThan(Luminance(blended)));
+        }
     }
 }
