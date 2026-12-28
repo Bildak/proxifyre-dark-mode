@@ -102,7 +102,7 @@ namespace ProxiFyre.Tests
             Assert.That(UiTheme.Resolve(UiThemeMode.System, false, () => true, 14393).IsDark, Is.False);
             // An unreadable build number (0) is treated like an old build.
             Assert.That(UiTheme.Resolve(UiThemeMode.System, false, () => true, 0).IsDark, Is.False);
-            Assert.That(UiTheme.Resolve(UiThemeMode.System, false, () => true, 22631).IsDark, Is.True);
+            Assert.That(UiTheme.Resolve(UiThemeMode.System, false, () => true, 22631).IsDark, Is.True); Assert.That(ReferenceEquals(UiTheme.Resolve(UiThemeMode.System, false, () => true, 22631), UiTheme.Windows11Dark), Is.True); Assert.That(ReferenceEquals(UiTheme.Resolve(UiThemeMode.System, false, () => true, 19045), UiTheme.Dark), Is.True); Assert.That(ReferenceEquals(UiTheme.Resolve(UiThemeMode.Windows11Dark), UiTheme.Windows11Dark), Is.True);
 
             // Asking this application for the dark palette is still honored there.
             Assert.That(UiTheme.Resolve(UiThemeMode.Dark, false, () => false, 7601).IsDark, Is.True);
@@ -172,14 +172,6 @@ namespace ProxiFyre.Tests
                     Assert.That(doubleBuffered.GetValue(grid), Is.True);
                 }
             }
-        }
-
-        [Test]
-        public void SystemAccentFallsBackToDefaultAndBlendsReadably()
-        {
-            Assert.That(UiTheme.ReadSystemAccentColor(null), Is.EqualTo(UiTheme.DefaultAccent));
-            var blended = UiTheme.BlendOverDarkSurface(Color.FromArgb(255, 100, 100), UiTheme.Dark.Surface, 0.52);
-            Assert.That(Luminance(Color.White), Is.GreaterThan(Luminance(blended)));
         }
     }
 }

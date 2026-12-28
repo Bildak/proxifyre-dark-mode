@@ -1,6 +1,5 @@
 using System;
 using System.Drawing;
-using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
@@ -148,34 +147,28 @@ namespace ProxiFyreUI.Infrastructure
             using (var background = new SolidBrush(theme.Background))
                 e.Graphics.FillRectangle(background, ClientRectangle);
 
-            // 2. Draw a rounded border around the tab page area.
-            var pageRect = DisplayRectangle;
+            // 2. Draw a subtle dark border around the tab page area.
+            if(theme.IsModernStyle){ var pr=DisplayRectangle; pr.Inflate(1,1); float sc=Win11Graphics.GetScale(DeviceDpi); Win11Graphics.FillAndDrawRoundedRect(e.Graphics,pr,6f*sc,Color.Empty,theme.BorderColor); for(int i=0;i<TabCount;i++){ var tr=GetTabRect(i); var pill=new Rectangle(tr.X+2,tr.Y+2,Math.Max(1,tr.Width-4),Math.Max(1,tr.Height-4)); bool sel=i==SelectedIndex; var tc=sel?theme.ButtonBackground:theme.Background; Win11Graphics.FillAndDrawRoundedRect(e.Graphics,pill,4f*sc,tc,sel?theme.BorderColor:Color.Empty); if(sel){ int bw=Math.Max(16,(int)Math.Round(pill.Width*0.45f)); int bh=Math.Max(2,(int)Math.Round(2.5f*sc)); Win11Graphics.FillAndDrawRoundedRect(e.Graphics,new Rectangle(pill.X+(pill.Width-bw)/2,pill.Bottom-bh-1,bw,bh),bh/2f,theme.Accent,Color.Empty); } TextRenderer.DrawText(e.Graphics,TabPages[i].Text,Font,pill,sel?theme.Text:theme.SubtleText,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter); } return; } var pageRect = DisplayRectangle;
             pageRect.Inflate(1, 1);
-            float scale = Win11Graphics.GetScale(DeviceDpi);
-            Win11Graphics.FillAndDrawRoundedRect(e.Graphics, pageRect, 6f * scale, Color.Empty, theme.BorderColor);
+            ControlPaint.DrawBorder(e.Graphics, pageRect, theme.BorderColor, ButtonBorderStyle.Solid);
 
-            // 3. Draw each tab header as a subtle Windows 11 pill/tab.
+            // 3. Draw each tab header.
             for (int i = 0; i < TabCount; i++)
             {
                 var tabRect = GetTabRect(i);
-                var pillRect = new Rectangle(tabRect.X + 2, tabRect.Y + 2, Math.Max(1, tabRect.Width - 4), Math.Max(1, tabRect.Height - 4));
                 var isSelected = i == SelectedIndex;
 
                 var tabColor = isSelected ? theme.ButtonBackground : theme.Background;
-                var borderColor = isSelected ? theme.BorderColor : Color.Empty;
-                Win11Graphics.FillAndDrawRoundedRect(e.Graphics, pillRect, 4f * scale, tabColor, borderColor);
+                using (var tabBrush = new SolidBrush(tabColor))
+                    e.Graphics.FillRectangle(tabBrush, tabRect);
 
-                // Centered rounded accent pill along the bottom edge marks the active tab (Windows 11 style).
+                ControlPaint.DrawBorder(e.Graphics, tabRect, theme.BorderColor, ButtonBorderStyle.Solid);
+
+                // A short accent line along the bottom edge marks the active tab.
                 if (isSelected)
                 {
-                    int barWidth = Math.Max(16, (int)Math.Round(pillRect.Width * 0.45f));
-                    int barHeight = Math.Max(2, (int)Math.Round(2.5f * scale));
-                    var barRect = new Rectangle(
-                        pillRect.X + (pillRect.Width - barWidth) / 2,
-                        pillRect.Bottom - barHeight - 1,
-                        barWidth,
-                        barHeight);
-                    Win11Graphics.FillAndDrawRoundedRect(e.Graphics, barRect, barHeight / 2f, theme.Accent, Color.Empty);
+                    using (var accent = new Pen(theme.Selection, 2))
+                        e.Graphics.DrawLine(accent, tabRect.Left, tabRect.Bottom - 2, tabRect.Right - 1, tabRect.Bottom - 2);
                 }
 
                 TextRenderer.DrawText(

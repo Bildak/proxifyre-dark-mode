@@ -108,7 +108,7 @@ namespace ProxiFyreUI.Forms
                 : "ProxiFyre v" + guiVersion;
             Text = _baseWindowTitle;
             _guiVersion = guiVersion;
-            themeComboBox.SelectedIndex = (int)_settings.ThemeMode;
+            themeComboBox.SelectedIndex = _settings.ThemeMode == UiThemeMode.Windows11Dark ? 3 : (int)_settings.ThemeMode;
             ApplyTheme();
             architectureValueLabel.Text = GetArchitectureDescription();
             _applicationIcon = LoadApplicationIcon();
@@ -2581,7 +2581,7 @@ namespace ProxiFyreUI.Forms
         {
             if (themeComboBox.SelectedIndex < 0)
                 return;
-            var mode = (UiThemeMode)themeComboBox.SelectedIndex;
+            var mode = themeComboBox.SelectedIndex == 3 ? UiThemeMode.Windows11Dark : (UiThemeMode)themeComboBox.SelectedIndex;
             var previous = _settings.ThemeMode;
             if (mode == previous)
                 return;
@@ -2593,7 +2593,7 @@ namespace ProxiFyreUI.Forms
             if (!TrySaveSettings())
             {
                 _settings.ThemeMode = previous;
-                themeComboBox.SelectedIndex = (int)previous;
+                themeComboBox.SelectedIndex = previous == UiThemeMode.Windows11Dark ? 3 : (int)previous;
                 return;
             }
             // Re-theming the live control tree (handles already created) can crash, so the
