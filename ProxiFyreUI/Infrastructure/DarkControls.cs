@@ -46,38 +46,7 @@ namespace ProxiFyreUI.Infrastructure
                 // leaving a bright line. The owner-drawn closed box shows no focus rectangle,
                 // so the ring takes the accent color while the combo box has the keyboard
                 // focus, like the dark text box border.
-                using (var borderBrush = new SolidBrush(Focused ? theme.Accent : theme.BorderColor))
-                {
-                    g.FillRectangle(borderBrush, 0, 0, Width, 2);            // top
-                    g.FillRectangle(borderBrush, 0, Height - 2, Width, 2);   // bottom
-                    g.FillRectangle(borderBrush, 0, 0, 2, Height);           // left
-                    g.FillRectangle(borderBrush, Width - 2, 0, 2, Height);   // right
-                }
-
-                // Cover the white arrow button on the right, inside the 2px border ring. The
-                // native button's left edge is a bright vertical line (white plus light gray)
-                // sitting just left of the button face, so extend the fill 1px past the
-                // button on both sides to fully swallow that line without shifting the arrow.
-                // The native button is as wide as a scroll bar on this control's monitor,
-                // which with per-monitor DPI need not be the system-DPI value.
-                int buttonWidth = SystemInformation.GetVerticalScrollBarWidthForDpi(DeviceDpi);
-                var arrowRect = new Rectangle(Width - buttonWidth - 3, 2, buttonWidth + 1, Height - 4);
-                using (var brush = new SolidBrush(Enabled ? theme.ButtonBackground : Color.FromArgb(0x26, 0x26, 0x28)))
-                    g.FillRectangle(brush, arrowRect);
-
-                // Draw a custom chevron arrow, sized for this control's monitor like the
-                // button it sits on.
-                var arrowScale = DeviceDpi / 96f;
-                var halfWidth = (int)Math.Round(4 * arrowScale);
-                var center = new Point(arrowRect.Left + arrowRect.Width / 2, arrowRect.Top + arrowRect.Height / 2);
-                var arrowPoints = new[]
-                {
-                    new Point(center.X - halfWidth, center.Y - (int)Math.Round(2 * arrowScale)),
-                    new Point(center.X + halfWidth, center.Y - (int)Math.Round(2 * arrowScale)),
-                    new Point(center.X, center.Y + (int)Math.Round(3 * arrowScale))
-                };
-                using (var arrowBrush = new SolidBrush(Enabled ? theme.Text : theme.SubtleText))
-                    g.FillPolygon(arrowBrush, arrowPoints);
+                var bgc=Enabled?Color.FromArgb(0x2E,0x2E,0x2E):Color.FromArgb(0x25,0x25,0x25); var bdc=Focused?Color.FromArgb(0x58,0x58,0x58):Color.FromArgb(0x3E,0x3E,0x3E); using(var b=new SolidBrush(bgc)){ g.FillRectangle(b,0,0,Width,2); g.FillRectangle(b,0,Height-2,Width,2); g.FillRectangle(b,0,0,2,Height); g.FillRectangle(b,Width-2,0,2,Height); } using(var pn=new Pen(bdc,1f)){ g.DrawRectangle(pn,0,0,Width-1,Height-1); } int bw=SystemInformation.GetVerticalScrollBarWidthForDpi(DeviceDpi); var ar=new Rectangle(Width-bw-2,1,bw+1,Height-2); using(var ab=new SolidBrush(bgc)) g.FillRectangle(ab,ar); var sc=DeviceDpi/96f; float cx=ar.Left+ar.Width/2f; float cy=ar.Top+ar.Height/2f; float hw=3.5f*sc; var sm=g.SmoothingMode; g.SmoothingMode=SmoothingMode.AntiAlias; try{ using(var cp=new Pen(Enabled?theme.Text:theme.SubtleText,Math.Max(1.2f,1.4f*sc))){ cp.StartCap=LineCap.Round; cp.EndCap=LineCap.Round; cp.LineJoin=LineJoin.Round; g.DrawLines(cp,new[]{new PointF(cx-hw,cy-1.8f*sc),new PointF(cx,cy+2f*sc),new PointF(cx+hw,cy-1.8f*sc)}); } } finally{ g.SmoothingMode=sm; }
             }
         }
     }
